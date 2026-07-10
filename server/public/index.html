@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Barakah — en ligne 3D</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<style>
+  html,body{width:100%;min-height:100%;overflow-x:hidden}
+  #three-canvas{position:fixed;inset:0;width:100%;height:100%;display:block;z-index:0;touch-action:none}
+  #scrim{position:fixed;inset:0;z-index:1;pointer-events:none;background:rgba(20,14,4,.55);opacity:0;transition:opacity .4s ease}
+  body:not([data-screen="game"]):not([data-screen="home"]) #scrim{opacity:1}
+  #ui-overlay{position:relative;z-index:2}
+  body[data-screen="game"] .boardbox{background:transparent!important;border:none!important;box-shadow:none!important;padding:0;min-height:56vh;pointer-events:none}
+  #camBtn{position:fixed;top:70px;right:16px;z-index:5;width:46px;height:46px;border-radius:14px;background:#F5E6C8;border:2px solid #8B6914;color:#8B5E1F;display:none;align-items:center;justify-content:center;box-shadow:0 4px 0 rgba(107,66,20,.4);cursor:pointer}
+  #camBtn.on{background:#F5B942}
+  .turncard{background:linear-gradient(135deg,#F5E6C8 0%,#EDD9A3 50%,#F5E6C8 100%)!important;border:3px solid #8B6914;box-shadow:0 8px 24px rgba(139,105,20,.35),inset 0 1px 0 rgba(255,255,255,.6)!important}
+  #fx{position:fixed;inset:0;pointer-events:none;z-index:6;overflow:hidden}
+  /* lobby / en ligne */
+  .codebox{font-size:2rem;font-weight:700;letter-spacing:.3em;color:var(--gold-d);text-align:center;background:var(--parchemin);border:3px dashed var(--bois);border-radius:16px;padding:12px;margin:10px 0}
+  .lobrow{display:flex;align-items:center;gap:10px;padding:8px 4px;border-bottom:2px solid var(--card2);font-weight:600}
+  .off{opacity:.4}
+  .waitbar{background:#FFF1D6;color:#A56E06;border-radius:12px;padding:10px 14px;font-weight:600;text-align:center;margin:10px 0}
+  .zk-in{max-width:160px}
+  .colorpick{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin:10px 0}
+  .swatch{width:34px;height:34px;border-radius:50%;border:3px solid transparent;cursor:pointer}
+  .swatch.on{border-color:var(--ink)}
+  #chat{max-height:120px;overflow-y:auto;font-size:.85rem}#chat p{margin:2px 0}
+  /* PC : plateau 3D à gauche, HUD en barre latérale droite */
+  @media(min-width:900px){
+    body[data-screen="game"] #three-canvas{width:calc(100vw - 372px)!important;right:auto;left:0}
+    body[data-screen="game"] .wrap{max-width:none;padding:0}
+    body[data-screen="game"] .hud{padding:14px 384px 8px 16px;margin-bottom:0}
+    body[data-screen="game"] .game{display:block}
+    body[data-screen="game"] .boardbox{display:none}
+    body[data-screen="game"] .panel{position:fixed;top:70px;right:12px;width:352px;max-height:calc(100vh - 82px);overflow-y:auto;gap:12px;z-index:4;padding:2px}
+    body[data-screen="game"] #camBtn{right:380px;top:74px}
+  }
+</style>
+</head>
+<body>
+<canvas id="three-canvas"></canvas>
+<div id="scrim"></div>
+<div id="ui-overlay"><div class="wrap" id="app"></div></div>
+<div id="fx" aria-hidden="true"></div>
+<button id="camBtn" title="Caméra fixe / libre" onclick="BKScene&&BKScene.toggleCamera()">
+  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3 7h3l2-2h8l2 2h3v12H3z"/><circle cx="12" cy="13" r="3.4"/></svg>
+</button>
+
+<script type="importmap">{ "imports": { "three": "./vendor/three.module.min.js" } }</script>
+<script src="/socket.io/socket.io.js"></script>
+<script src="online.js?v=11"></script>
+<script type="module" src="scene.js?v=11"></script>
+<script type="module" src="characters.js?v=11"></script>
+<script type="module" src="effects.js?v=11"></script>
+</body>
+</html>

@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Barakah — local</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<style>
+  /* ---- surcouche 3D : le canvas remplace le plateau SVG ---- */
+  html,body{width:100%;min-height:100%;overflow-x:hidden}
+  #three-canvas{position:fixed;inset:0;width:100%;height:100%;display:block;z-index:0;touch-action:none}
+  #scrim{position:fixed;inset:0;z-index:1;pointer-events:none;background:rgba(20,14,4,.55);
+    opacity:0;transition:opacity .4s ease}
+  body:not([data-screen="game"]):not([data-screen="home"]) #scrim{opacity:1}
+  #ui-overlay{position:relative;z-index:2}
+  /* en jeu : la zone plateau est transparente et laisse passer la souris vers le canvas */
+  body[data-screen="game"] .boardbox{background:transparent!important;border:none!important;
+    box-shadow:none!important;padding:0;min-height:56vh;pointer-events:none}
+  body[data-screen="game"] .boardbox::after{display:none}
+  /* bouton caméra (affiché seulement en jeu par ui.js) */
+  #camBtn{position:fixed;top:70px;right:16px;z-index:5;width:46px;height:46px;border-radius:14px;
+    background:#F5E6C8;border:2px solid #8B6914;color:#8B5E1F;display:none;align-items:center;justify-content:center;
+    box-shadow:0 4px 0 rgba(107,66,20,.4);cursor:pointer}
+  #camBtn.on{background:#F5B942}
+  /* bouton bascule vers le mode en ligne (accueil uniquement) */
+  #onlineBtn{position:fixed;left:50%;transform:translateX(-50%);bottom:18px;z-index:5;display:none;
+    background:#F5E6C8;border:2px solid #8B6914;color:#8B5E1F;font-weight:700;font-family:'Fredoka',sans-serif;
+    padding:11px 22px;border-radius:999px;box-shadow:0 4px 0 rgba(107,66,20,.4);text-decoration:none}
+  body[data-screen="home"] #onlineBtn{display:block}
+  /* HUD parchemin renforcé */
+  .turncard{background:linear-gradient(135deg,#F5E6C8 0%,#EDD9A3 50%,#F5E6C8 100%)!important;
+    border:3px solid #8B6914;box-shadow:0 8px 24px rgba(139,105,20,.35),inset 0 1px 0 rgba(255,255,255,.6)!important}
+  #sky,#sparkles{display:none!important}
+  #fx{position:fixed;inset:0;pointer-events:none;z-index:6;overflow:hidden}
+  /* ---- PC : plateau à gauche, HUD en barre latérale droite (ne recouvre plus la map) ---- */
+  @media(min-width:900px){
+    body[data-screen="game"] #three-canvas{width:calc(100vw - 372px)!important;right:auto;left:0}
+    body[data-screen="game"] .wrap{max-width:none;padding:0}
+    body[data-screen="game"] .hud{padding:14px 384px 8px 16px;margin-bottom:0}
+    body[data-screen="game"] .game{display:block}
+    body[data-screen="game"] .boardbox{display:none}
+    body[data-screen="game"] .panel{position:fixed;top:70px;right:12px;width:352px;
+      max-height:calc(100vh - 82px);overflow-y:auto;gap:12px;z-index:4;padding:2px}
+    body[data-screen="game"] #camBtn{right:380px;top:74px}
+  }
+</style>
+</head>
+<body>
+<canvas id="three-canvas"></canvas>
+<div id="scrim"></div>
+
+<div id="ui-overlay">
+  <div id="sky" aria-hidden="true"><div id="nightVeil"></div><div id="sunOrb"></div><div id="moonOrb"></div></div>
+  <div id="sparkles" aria-hidden="true"></div>
+  <div class="wrap" id="app"></div>
+</div>
+<div id="fx" aria-hidden="true"></div>
+
+<button id="camBtn" title="Caméra fixe / libre" onclick="BKScene&&BKScene.toggleCamera()">
+  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round">
+    <path d="M3 7h3l2-2h8l2 2h3v12H3z"/><circle cx="12" cy="13" r="3.4"/></svg>
+</button>
+<a id="onlineBtn" href="/">Jouer en ligne — salles entre amis</a>
+
+<script type="importmap">
+{ "imports": { "three": "./vendor/three.module.min.js" } }
+</script>
+<script src="game.js?v=5"></script>
+<script type="module" src="scene.js?v=4"></script>
+<script type="module" src="characters.js?v=4"></script>
+<script type="module" src="effects.js?v=4"></script>
+<script type="module" src="ui.js?v=5"></script>
+</body>
+</html>
