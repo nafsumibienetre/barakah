@@ -21,6 +21,9 @@ function autoIntent(g) {
     case 'fitr': return intent(g, P.player, { payNow: true });
     case 'purify': return intent(g, P.player, { give: true });
     case 'zakat': return intent(g, P.player, { montant: R.zakatAttendue(p.solde) });
+    case 'don': return intent(g, P.player, { montant: p.solde >= 100 ? 100 : 0 });
+    case 'repay': return intent(g, P.player, { pay: true });
+    case 'pretReponse': return intent(g, P.player, { accept: p.solde >= P.montant });
     default: throw new Error('prompt inconnu: ' + P.kind);
   }
 }

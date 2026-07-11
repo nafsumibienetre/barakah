@@ -23,6 +23,9 @@ function autoRespond(sock, state) {
     case 'fitr': return emit({ payNow: true });
     case 'purify': return emit({ give: true });
     case 'zakat': return emit({ montant: R.zakatAttendue(P.solde) });
+    case 'don': return emit({ montant: meP.solde >= 100 ? 100 : 0 });
+    case 'repay': return emit({ pay: true });
+    case 'pretReponse': return emit({ accept: meP.solde >= P.montant });
   }
 }
 

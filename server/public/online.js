@@ -181,8 +181,26 @@ function renderGame(v) {
 
 function promptHTML(p, meP) {
   switch (p.kind) {
-    case 'roll': return `<button class="btn green" style="width:100%;margin:10px 0" onclick="send({})">🎲 Lancer le dé</button>`;
-    case 'sadaqa': return `<p class="note">Une collecte est organisée.${p.ramadan ? ' Ramadan : récompense ×2 !' : ''}</p>` +
+    case 'roll': {
+      const de = `<button class="btn green" style="width:100%;margin:10px 0" onclick="send({})">Lancer le dé</button>`;
+      if (!p.canLoan) return de;
+      const btns = src => [300, 500, 800].map(m =>
+        `<button class="opt" onclick="send({demanderPret:{montant:${m},source:'${src}'}})">${eur(m)}</button>`).join('');
+      return de + `<details style="margin-top:4px"><summary class="note" style="cursor:pointer">Besoin d'argent ? Demander un qard hassan (solde < ${eur(p.seuil)})</summary>
+        <p class="note" style="margin:6px 0 2px">Aux joueurs (remboursé fin du mois) :</p>${btns('joueurs')}
+        <p class="note" style="margin:6px 0 2px">À la Banque Al-Qard Al-Hassan (sans intérêt, prélevé à la paye) :</p>${btns('banque')}
+      </details>`;
+    }
+    case 'don': return `<p><b>${p.t}</b></p><p>${p.d}</p><p class="note">Combien veux-tu offrir ? (1 ✦ par 100 €)</p>` +
+      p.options.filter(m => m > 0).map(m => `<button class="opt" ${meP.solde < m ? 'disabled' : ''} onclick="send({montant:${m}})">Offrir ${eur(m)} (+${Math.max(1, Math.floor(m / 100))} ✦)</button>`).join('') +
+      `<button class="opt" onclick="send({montant:0})">Présenter ses vœux sans cadeau</button>`;
+    case 'repay': return `<p>Fin du mois : tu dois <b>${eur(p.montant)}</b> à <b>${p.creancier}</b>.</p><p class="note">Rendre l'argent prêté est un devoir — exactement le montant, pas un centime de plus.</p>` +
+      `<button class="opt" onclick="send({pay:true})">Payer ${p.creancier} (${eur(p.montant)})</button>` +
+      `<button class="opt" onclick="send({pay:false})">Reporter d'un mois (−1 ✦)</button>`;
+    case 'pretReponse': return `<p><b>${p.demandeur}</b> est dans le besoin (solde : ${eur(p.demandeurSolde)}) et demande un qard hassan de <b>${eur(p.montant)}</b>.</p><p class="note">Prêt sans intérêt, remboursé à la fin du mois.</p>` +
+      `<button class="opt" ${meP.solde < p.montant ? 'disabled' : ''} onclick="send({accept:true})">Prêter ${eur(p.montant)} (+3 ✦)</button>` +
+      `<button class="opt" onclick="send({accept:false})">Je ne peux pas cette fois</button>`;
+    case 'sadaqa': return `<p class="note">Collecte pour <b>${p.cause || 'une bonne œuvre'}</b>.${p.ramadan ? ' Ramadan : récompense ×2 !' : ''}</p>` +
       [100, 300, 500].map(m => `<button class="opt" ${meP.solde < m ? 'disabled' : ''} onclick="send({montant:${m}})">Donner ${eur(m)} (+${(m / 100) * (p.ramadan ? 2 : 1)} ✦)</button>`).join('') +
       `<button class="opt" onclick="send({montant:0})">Pas cette fois</button>`;
     case 'ilm': return `<p><b>Niveau ${['facile', 'moyen', 'difficile'][p.niveau - 1]}</b></p><p>${p.question}</p>` +
@@ -192,9 +210,10 @@ function promptHTML(p, meP) {
       `<button class="opt" onclick="send({accept:false})">Refuser</button>`;
     case 'oppo': return `<p><b>${p.t}</b></p><p>${p.d}</p><p class="note">${p.gain ? `Gain annoncé : +${eur(p.gain)}` : `Mise : ${eur(p.mise)} — résultat incertain`}. Licite ou pas ? À toi de juger.</p>` +
       `<button class="opt" onclick="send({accept:true})">Accepter</button><button class="opt" onclick="send({accept:false})">Refuser</button>`;
-    case 'boutique': return `<p class="note">Commerces (moucharaka) et sadaqa jariya.</p>` +
+    case 'boutique': return `<p class="note">Commerces (moucharaka), sadaqa jariya et animaux.</p>` +
       p.actifs.map(a => `<button class="opt" ${a.owned || meP.solde < a.prix ? 'disabled' : ''} onclick="send({buy:{type:'actif',id:'${a.id}'}})">${a.nom} — −${eur(a.prix)} puis +${eur(a.rev)}/mois</button>`).join('') +
       p.jariya.map(a => `<button class="opt" ${a.owned || meP.solde < a.prix ? 'disabled' : ''} onclick="send({buy:{type:'jariya',id:'${a.id}'}})">${a.nom} — −${eur(a.prix)} puis +${a.bar} ✦/mois</button>`).join('') +
+      (p.animaux || []).map(a => `<button class="opt" ${a.owned || meP.solde < a.prix ? 'disabled' : ''} onclick="send({buy:{type:'animal',id:'${a.id}'}})">${a.nom} — −${eur(a.prix)} puis ${a.rev ? '+' + eur(a.rev) + '/mois' : '+' + a.bar + ' ✦/mois'}</button>`).join('') +
       `<button class="opt" onclick="send({buy:{type:'leave'}})">Pas cette fois</button>`;
     case 'fitr': return `<p>Aïd al-Fitr : paye ta zakat al-fitr (<b>${eur(p.montant)}</b>) avant la prière.</p>` +
       `<button class="opt" onclick="send({payNow:true})">Payer ${eur(p.montant)} (+1 ✦)</button><button class="opt" onclick="send({payNow:false})">Plus tard (-1 ✦)</button>`;

@@ -12,7 +12,7 @@ export const COURRIER = [
   { t: 'Forfait téléphone', d: 'Petit prélèvement mensuel.', m: -45 },
   { t: 'Courses du mois', d: 'Le frigo était vide.', m: -220 },
   { t: 'Assurance auto', d: "L'échéance annuelle est arrivée.", m: -320 },
-  { t: 'Invitation à un walima', d: 'Un ami se marie ! Tu offres un cadeau. (+1 barakah)', m: -120, b: 1, pic: 'walima' },
+  { t: 'Invitation à un walima', don: true, d: 'Un ami se marie ! Tu offres un cadeau. (+1 barakah)', m: -120, b: 1, pic: 'walima' },
   { t: 'Abonnement internet', d: 'Indispensable pour ton travail.', m: -40 },
   { t: "Facture d'eau", d: "Rien d'anormal ce trimestre.", m: -85 }
 ];
@@ -26,11 +26,11 @@ export const RENTREE = [
 ];
 
 export const EVENTS = [
-  { t: 'Naissance dans la famille', d: 'Mabrouk ! Tu offres un cadeau au nouveau-né. (+1 barakah)', m: -100, b: 1, pic: 'maman' },
+  { t: 'Naissance dans la famille', don: true, d: 'Mabrouk ! Tu offres un cadeau au nouveau-né. (+1 barakah)', m: -100, b: 1, pic: 'maman' },
   { t: "Le lave-linge rend l'âme", d: 'Il faut le remplacer.', m: -280 },
-  { t: "Repas de l'Aïd", d: 'Tu invites toute la famille. (+1 barakah)', m: -180, b: 1, pic: 'shemagh' },
-  { t: 'Visite à un malade', d: 'Tu apportes des fruits et du réconfort. (+2 barakah)', m: -30, b: 2, pic: 'panier' },
-  { t: 'Voisin dans le besoin', d: 'Tu lui déposes un repas discrètement. (+2 barakah)', m: -40, b: 2, pic: 'ghutra' }
+  { t: "Repas de l'Aïd", don: true, d: 'Tu invites toute la famille. (+1 barakah)', m: -180, b: 1, pic: 'shemagh' },
+  { t: 'Visite à un malade', don: true, d: 'Tu apportes des fruits et du réconfort. (+2 barakah)', m: -30, b: 2, pic: 'panier' },
+  { t: 'Voisin dans le besoin', don: true, d: 'Tu lui déposes un repas discrètement. (+2 barakah)', m: -40, b: 2, pic: 'ghutra' }
 ];
 
 export const EPREUVES = [

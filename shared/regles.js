@@ -21,7 +21,9 @@ export const EPARGNES_DEPART = [0, 1500, 3500]; // conservé pour référence hi
 export const TAUX_ZAKAT = 0.025;
 export const TOLERANCE_ZAKAT = 1;          // ±1 € accepté
 export const BARAKAH_VALEUR = 500;         // 1 barakah = 500 € au score
-export const QARD_DELAI_MOIS = 2;          // remboursement à mois + 2
+export const QARD_DELAI_MOIS = 1;          // remboursement à la FIN DU MOIS (décision client 2026-07, ex-2 mois)
+export const SEUIL_BESOIN = 800;            // sous ce solde, un joueur est « vraiment dans le besoin » (prêts)
+export const BANQUE = -1;                   // créancier « Banque Al-Qard Al-Hassan » : prêt sans intérêt
 export const NB_CASES = 30;
 
 export const PCOLORS = ['#F5B942', '#33C2A0', '#F07B6B', '#9B5DE5', '#4EA8DE', '#7FC96B'];
@@ -67,8 +69,24 @@ export const JARIYA = [
   { id: 'mosquee', nom: 'Agrandir la mosquée', d: 'Une rangée de plus pour les prières.', prix: 1500, bar: 3 }
 ];
 
+/* Boutique des animaux (décision client 2026-07) : élevage halal.
+   `rev` = revenu €/mois (lait, œufs, laine, élevage) · `bar` = barakah/mois (compagnons). */
+export const ANIMAUX = [
+  { id: 'poules', nom: 'Poules pondeuses', d: 'Des œufs frais chaque matin, vendus au marché.', prix: 150, rev: 40 },
+  { id: 'mouton', nom: 'Mouton', d: 'Sa laine se vend à la filature du village.', prix: 300, rev: 60 },
+  { id: 'chienBerger', nom: 'Chien de berger', d: 'Il garde les troupeaux du village contre salaire.', prix: 250, rev: 50 },
+  { id: 'vache', nom: 'Vache laitière', d: 'Son lait ne manque jamais de preneurs.', prix: 800, rev: 180 },
+  { id: 'dromadaire', nom: 'Dromadaire', d: 'Caravanes et transport de marchandises.', prix: 1100, rev: 220 },
+  { id: 'chameau', nom: 'Chameau', d: 'Robuste compagnon des longues routes.', prix: 1300, rev: 260 },
+  { id: 'chevalArabe', nom: 'Pur-sang arabe', d: 'Élevage prestigieux, très recherché.', prix: 2000, rev: 400 },
+  { id: 'chat', nom: 'Chat', d: 'Compagnon aimé du foyer, il chasse les souris du grenier.', prix: 100, bar: 1 },
+  { id: 'oiseaux', nom: 'Oiseaux chanteurs', d: 'Leur chant apaise toute la maisonnée.', prix: 80, bar: 1 }
+];
+
 export function rente(p) { return p.actifs.reduce((a, id) => a + ACTIFS.find(x => x.id === id).rev, 0); }
 export function jariyaBar(p) { return p.jariya.reduce((a, id) => a + JARIYA.find(x => x.id === id).bar, 0); }
+export function renteAnimaux(p) { return (p.animaux || []).reduce((a, id) => a + (ANIMAUX.find(x => x.id === id).rev || 0), 0); }
+export function barAnimaux(p) { return (p.animaux || []).reduce((a, id) => a + (ANIMAUX.find(x => x.id === id).bar || 0), 0); }
 
 /* ---------- Missions secrètes ---------- */
 export const MISSIONS = [
@@ -88,7 +106,7 @@ export function creerJoueur(name, index, rng) {
     solde: CAPITAL_DEPART + EPARGNE_DEPART,   // capital identique pour tous (3000 €)
     illicite: 0, barakah: 0, sadaqaTot: 0, quizOk: 0,
     fini: false, started: false, tries: 0,
-    prets: [], dettes: [], actifs: [], jariya: [],
+    prets: [], dettes: [], actifs: [], jariya: [], animaux: [],
     fitrOk: true, zakatExacte: false, purifie: true,
     refusHaram: 0, qardsDonnes: 0, mission: null, missionOk: false
   };
@@ -128,24 +146,32 @@ export function tenterDepart(p, de) {
 /* ---------- Fin de mois ---------- */
 export function chargesDe(p) { return CHARGES_BASE + CHARGES_PAR_PERSONNE * p.famille; }
 
-/** Applique la paye + charges + rentes + barakah jariya + échéances de prêts.
- *  `players` est nécessaire pour créditer les prêteurs. Retourne un résumé pour le journal. */
+/** Applique la paye + charges + rentes (commerces ET animaux) + barakah (jariya ET animaux)
+ *  + échéances de prêts. La banque est prélevée automatiquement (sans intérêt) ;
+ *  les dettes envers des JOUEURS échues sont retournées dans `dettesDues` : le moteur
+ *  demande au joueur « payer oui/non » (décision client 2026-07). */
 export function finDeMois(p, players) {
   const finished = p.mois;
   const charges = chargesDe(p);
-  const rev = rente(p);
-  const jb = jariyaBar(p);
+  const revCommerces = rente(p), revAnimaux = renteAnimaux(p);
+  const jbJariya = jariyaBar(p), jbAnimaux = barAnimaux(p);
+  const rev = revCommerces + revAnimaux;
+  const jb = jbJariya + jbAnimaux;
   if (jb) p.barakah += jb;
   const net = SALAIRE - charges + rev;
   p.solde += net;
 
   const remboursements = [];
+  const dettesDues = [];
   p.dettes = p.dettes.filter(d => {
     if (d.due <= finished + 1) {
-      const preteur = players[d.to];
-      p.solde -= d.m; preteur.solde += d.m;
-      remboursements.push({ type: 'dette', m: d.m, a: preteur.name });
-      return false;
+      if (d.to === BANQUE) {                       // banque : remboursement automatique, exact
+        p.solde -= d.m;
+        remboursements.push({ type: 'banque', m: d.m });
+        return false;
+      }
+      dettesDues.push(d);                          // joueur : le moteur demandera « payer ? »
+      return true;
     }
     return true;
   });
@@ -160,7 +186,27 @@ export function finDeMois(p, players) {
 
   p.mois++;
   if (p.mois > 0 && p.moisMax !== undefined && p.mois > p.moisMax) p.fini = true;
-  return { finished, charges, rev, jb, net, remboursements };
+  return { finished, charges, rev, revCommerces, revAnimaux, jb, jbJariya, jbAnimaux, net, remboursements, dettesDues };
+}
+
+/** Rembourse une dette (envers un joueur) : transfert exact, dette retirée. */
+export function rembourserDette(p, players, d) {
+  p.solde -= d.m;
+  if (d.to >= 0) players[d.to].solde += d.m;
+  const i = p.dettes.indexOf(d);
+  if (i >= 0) p.dettes.splice(i, 1);
+}
+
+/** Reporte une dette d'un mois : autorisé mais mal vu (−1 barakah). */
+export function reporterDette(p, d) {
+  d.due += 1;
+  p.barakah -= 1;
+}
+
+/** Emprunt à la Banque Al-Qard Al-Hassan : sans intérêt, prélevé à la prochaine paye. */
+export function emprunterBanque(p, m) {
+  p.solde += m;
+  p.dettes.push({ to: BANQUE, m, due: p.mois + QARD_DELAI_MOIS });
 }
 
 /** Marque le joueur fini si son mois dépasse la durée de partie. */
@@ -254,13 +300,21 @@ export function acheterJariya(p, id) {
   return a;
 }
 
+export function acheterAnimal(p, id) {
+  const a = ANIMAUX.find(x => x.id === id);
+  if (!a || !p.animaux || p.animaux.includes(id) || p.solde < a.prix) return false;
+  p.solde -= a.prix; p.animaux.push(id);
+  return a;
+}
+
 /* ---------- Fin de partie ---------- */
-/** Règlement automatique des prêts/dettes en cours avant la zakat. */
+/** Règlement automatique des prêts/dettes en cours avant la zakat.
+    Les dettes envers la banque (to = BANQUE) sont prélevées sans créditer personne. */
 export function reglerComptes(players) {
   players.forEach(p => {
     p.prets.forEach(pr => { p.solde += pr.m; });
     p.prets = [];
-    p.dettes.forEach(d => { p.solde -= d.m; players[d.to].solde += d.m; });
+    p.dettes.forEach(d => { p.solde -= d.m; if (d.to >= 0) players[d.to].solde += d.m; });
     p.dettes = [];
   });
 }

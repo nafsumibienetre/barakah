@@ -634,7 +634,7 @@ const COURRIER = [
   {t:'Forfait téléphone', d:'Petit prélèvement mensuel.', m:-45},
   {t:'Courses du mois', d:'Le frigo était vide.', m:-220},
   {t:'Assurance auto', d:"L'échéance annuelle est arrivée.", m:-320},
-  {t:'Invitation à un walima', d:'Un ami se marie ! Tu offres un cadeau. (+1 barakah)', m:-120, b:1, pic:'walima'},
+  {t:'Invitation à un walima', don:true, d:'Un ami se marie ! Tu offres un cadeau. (+1 barakah)', m:-120, b:1, pic:'walima'},
   {t:'Abonnement internet', d:'Indispensable pour ton travail.', m:-40},
   {t:"Facture d'eau", d:"Rien d'anormal ce trimestre.", m:-85}
 ];
@@ -646,11 +646,11 @@ const RENTREE = [
   {t:'Mission freelance', d:'Un petit contrat bien payé.', m:350}
 ];
 const EVENTS = [
-  {t:'Naissance dans la famille', d:'Mabrouk ! Tu offres un cadeau au nouveau-né. (+1 barakah)', m:-100, b:1, pic:'maman'},
+  {t:'Naissance dans la famille', don:true, d:'Mabrouk ! Tu offres un cadeau au nouveau-né. (+1 barakah)', m:-100, b:1, pic:'maman'},
   {t:"Le lave-linge rend l'âme", d:'Il faut le remplacer.', m:-280},
-  {t:"Repas de l'Aïd", d:'Tu invites toute la famille. (+1 barakah)', m:-180, b:1, pic:'shemagh'},
-  {t:'Visite à un malade', d:'Tu apportes des fruits et du réconfort. (+2 barakah)', m:-30, b:2, pic:'panier'},
-  {t:'Voisin dans le besoin', d:'Tu lui déposes un repas discrètement. (+2 barakah)', m:-40, b:2, pic:'ghutra'}
+  {t:"Repas de l'Aïd", don:true, d:'Tu invites toute la famille. (+1 barakah)', m:-180, b:1, pic:'shemagh'},
+  {t:'Visite à un malade', don:true, d:'Tu apportes des fruits et du réconfort. (+2 barakah)', m:-30, b:2, pic:'panier'},
+  {t:'Voisin dans le besoin', don:true, d:'Tu lui déposes un repas discrètement. (+2 barakah)', m:-40, b:2, pic:'ghutra'}
 ];
 const EPREUVES = [
   {t:'Panne de voiture', d:'Le garagiste est formel : embrayage.', m:-400, pic:'ouvrier'},
@@ -736,7 +736,7 @@ function newGame(names, duree){
     players: names.map((n,i)=>({
       name:n, color:PCOLORS[i], pos:0, mois:1, famille:1+Math.floor(Math.random()*4),
       solde:3000 /* capital identique pour tous (décision client 2026-07) */, illicite:0, barakah:0,
-      sadaqaTot:0, quizOk:0, fini:false, started:false, prets:[], dettes:[], actifs:[], jariya:[], fitrOk:true, zakatExacte:false, purifie:true
+      sadaqaTot:0, quizOk:0, fini:false, started:false, prets:[], dettes:[], actifs:[], jariya:[], animaux:[], fitrOk:true, zakatExacte:false, purifie:true
     }))
   };
   const mpool = [...MISSIONS].sort(()=>Math.random()-.5);
@@ -833,18 +833,24 @@ function animateSteps(p, steps, done){
 function endOfMonth(p, val){
   const finished = p.mois;
   const charges = 2000 + 250*p.famille;
-  const rev = rente(p);
-  const jb = jariyaBar(p);
+  const revC = rente(p), revA = renteAnimaux(p), rev = revC + revA;
+  const jbJ = jariyaBar(p), jbA = barAnimaux(p), jb = jbJ + jbA;
   if(jb) p.barakah += jb;
   p.solde += SALAIRE - charges + rev; snd.coin(); popMoney(SALAIRE - charges + rev); burst(8);
   if(jb) popBarakah(jb);
-  addLog(`<b>${p.name}</b> termine ${monthName(finished)} (mois ${finished}) : paye +${eur(SALAIRE)}${rev?`, commerces +${eur(rev)}`:''}, charges −${eur(charges)}${jb?`, sadaqa jariya +${jb} barakah`:''} (net +${eur(SALAIRE-charges+rev)}).`);
+  const det = [`paye +${eur(SALAIRE)}`, `charges du foyer −${eur(charges)}`];
+  if(revC) det.push(`commerces +${eur(revC)}`);
+  if(revA) det.push(`animaux +${eur(revA)}`);
+  if(jbJ) det.push(`sadaqa jariya +${jbJ} ✦`);
+  if(jbA) det.push(`compagnons +${jbA} ✦`);
+  addLog(`<b>${p.name}</b> termine ${monthName(finished)} : ${det.join(' · ')} (net +${eur(SALAIRE-charges+rev)}).`);
+  if(rev) toast(`${p.name} reçoit ${eur(rev)} de ses commerces et animaux`, p.color);
+  // banque : prélèvement automatique (sans intérêt) ; joueurs : choix payer/reporter
+  const dues = [];
   p.dettes = p.dettes.filter(d=>{
     if(d.due <= finished+1){
-      const preteur = S.players[d.to];
-      p.solde -= d.m; preteur.solde += d.m;
-      addLog(`<b>${p.name}</b> rembourse son qard hassan de ${eur(d.m)} à <b>${preteur.name}</b>.`);
-      return false;
+      if(d.to === -1){ p.solde -= d.m; addLog(`<b>${p.name}</b> rembourse ${eur(d.m)} à la Banque Al-Qard Al-Hassan — exactement le montant prêté, sans intérêt.`); return false; }
+      dues.push(d); return true;
     }
     return true;
   });
@@ -854,6 +860,26 @@ function endOfMonth(p, val){
   });
   p.mois++;
   if(p.mois > S.duree){ p.fini = true; }
+  traiterDettes(p, dues, ()=>finMoisSuite(p, finished));
+}
+/* « Payer le frère / la sœur ? » : chaîne de choix pour chaque dette due */
+function traiterDettes(p, dues, suite){
+  if(!dues.length){ suite(); return; }
+  const d = dues.shift();
+  const creancier = S.players[d.to];
+  modal({head:'REMBOURSEMENT', pic:PORTRAITS.playerFig(creancier.color, S.players.indexOf(creancier)%2===1), titre:`Payer ${creancier.name} ?`,
+    html:`<p>Fin du mois : tu dois <b class="goldtx">${eur(d.m)}</b> à <b>${creancier.name}</b>.</p>
+    <p class="note">Rendre l'argent prêté est un devoir — exactement le montant, pas un centime de plus.</p>`,
+    acts:[
+      {lbl:`Payer ${eur(d.m)}`, fn:()=>{ p.solde-=d.m; creancier.solde+=d.m; const i=p.dettes.indexOf(d); if(i>=0)p.dettes.splice(i,1);
+        popMoney(-d.m); snd.coin(); toast(`${creancier.name} récupère ses ${eur(d.m)} prêtés`, creancier.color);
+        addLog(`<b>${p.name}</b> rembourse ${eur(d.m)} à <b>${creancier.name}</b>.`); closeModal(); traiterDettes(p, dues, suite); }},
+      {lbl:'Reporter d\'un mois (−1 ✦)', ghost:true, fn:()=>{ d.due+=1; p.barakah-=1; snd.bad();
+        toast(`${p.name} n'a pas remboursé ${creancier.name} ce mois-ci`, '#F07B6B');
+        addLog(`<b>${p.name}</b> reporte son remboursement à <b>${creancier.name}</b> (−1 ✦).`); closeModal(); traiterDettes(p, dues, suite); }}
+    ], noClose:true});
+}
+function finMoisSuite(p, finished){
   if(finished === S.ramadan){
     const du = FITR * p.famille;
     modal({head:'AÏD AL-FITR', titre:"C'est l'Aïd !",
@@ -889,7 +915,20 @@ function landOn(p){
   if(type==='oppo')     return caseOppo(p);
 }
 
+function cardDon(p, c, cat){
+  const opts = [50,100,200,300].map(m=>({
+    lbl:`Offrir ${eur(m)} (+${Math.max(1,Math.floor(m/100))} ✦)`,
+    fn:()=>{ if(p.solde<m){ toast('Fonds insuffisants'); return; }
+      const b=Math.max(1,Math.floor(m/100)); p.solde-=m; p.barakah+=b; popMoney(-m); popBarakah(b); snd.coin();
+      toast(`${p.name} offre ${eur(m)} — ${c.t}`, p.color);
+      addLog(`<b>${p.name}</b> offre ${eur(m)} — ${c.t} (+${b} ✦).`); closeModal(); nextTurn(); }
+  }));
+  opts.push({lbl:'Présenter ses vœux sans cadeau', ghost:true, fn:()=>{ addLog(`<b>${p.name}</b> présente ses vœux — ${c.t}.`); closeModal(); nextTurn(); }});
+  modal({head:cat, pic:(c.pic&&PORTRAITS[c.pic])?PORTRAITS[c.pic]():'', titre:c.t,
+    html:`<p>${c.d}</p><p class="note">Choisis combien offrir (1 ✦ par tranche de 100 €).</p>`, acts:opts});
+}
 function cardSimple(p, c, cat){
+  if(c.don) return cardDon(p, c, cat);
   modal({head:cat, pic:(c.pic&&PORTRAITS[c.pic])?PORTRAITS[c.pic]():'', titre:c.t, html:`<p>${c.d}</p><p style="text-align:center"><b class="${c.m>=0?'good':'bad'}" style="font-size:1.3rem">${c.m>=0?'+':''}${eur(c.m)}</b></p>`,
     acts:[{lbl:'Continuer', fn:()=>{ p.solde+=c.m; if(c.b) p.barakah+=c.b; popMoney(c.m); if(c.b) popBarakah(c.b); (c.m>=0?snd.coin:snd.bad)();
       addLog(`<b>${p.name}</b> — ${c.t} (${c.m>=0?'+':''}${eur(c.m)}${c.b?`, +${c.b} barakah`:''}).`);
@@ -898,15 +937,17 @@ function cardSimple(p, c, cat){
 
 function caseSadaqa(p){
   const ram = moisGlobal() === S.ramadan;
+  const cause = rnd(['un puits en Afrique','les orphelins du village','la mosquée du quartier','des repas aux sans-abri',"l'impression de mushafs",'une famille éprouvée du village']);
   const opts = [100,300,500].map(m=>({
     lbl:`Donner ${eur(m)} (+${(m/100)*(ram?2:1)} ✦)`,
     fn:()=>{ p.solde-=m; p.sadaqaTot+=m; const b=(m/100)*(ram?2:1); p.barakah+=b; popMoney(-m); popBarakah(b); snd.coin();
-      addLog(`<b>${p.name}</b> donne ${eur(m)} en sadaqa (+${b} barakah${ram?' — Ramadan ×2 !':''}).`);
+      toast(`${p.name} donne ${eur(m)} pour ${cause}`, p.color);
+      addLog(`<b>${p.name}</b> donne ${eur(m)} pour <b>${cause}</b> (+${b} barakah${ram?' — Ramadan ×2 !':''}).`);
       closeModal(); nextTurn(); }
   }));
   opts.push({lbl:'Pas cette fois', ghost:true, fn:()=>{ closeModal(); nextTurn(); }});
   modal({head:'SADAQA', pic:PORTRAITS.collecteur(), titre:'Occasion de donner',
-    html:`<p>Une collecte est organisée pour ${rnd(['un puits en Afrique','des orphelins','la mosquée du quartier','des repas aux sans-abri',"l'impression de mushafs"])}.</p>
+    html:`<p>Une collecte est organisée pour <b>${cause}</b>.</p>
     ${ram?'<p class="note">C\'est Ramadan : les récompenses sont multipliées par deux !</p>':'<p class="note">« La sadaqa ne diminue pas la richesse. » (hadith rapporté par Muslim)</p>'}`,
     acts:opts});
 }
@@ -937,6 +978,19 @@ const JARIYA = [
   {id:'puits',   nom:'Creuser un puits', d:"De l'eau pure pour tout le village.", prix:900, bar:2},
   {id:'mosquee', nom:'Agrandir la mosquée', d:'Une rangée de plus pour les prières.', prix:1500, bar:3}
 ];
+const ANIMAUX = [
+  {id:'poules', nom:'Poules pondeuses', d:'Des œufs frais chaque matin, vendus au marché.', prix:150, rev:40},
+  {id:'mouton', nom:'Mouton', d:'Sa laine se vend à la filature du village.', prix:300, rev:60},
+  {id:'chienBerger', nom:'Chien de berger', d:'Il garde les troupeaux du village contre salaire.', prix:250, rev:50},
+  {id:'vache', nom:'Vache laitière', d:'Son lait ne manque jamais de preneurs.', prix:800, rev:180},
+  {id:'dromadaire', nom:'Dromadaire', d:'Caravanes et transport de marchandises.', prix:1100, rev:220},
+  {id:'chameau', nom:'Chameau', d:'Robuste compagnon des longues routes.', prix:1300, rev:260},
+  {id:'chevalArabe', nom:'Pur-sang arabe', d:'Élevage prestigieux, très recherché.', prix:2000, rev:400},
+  {id:'chat', nom:'Chat', d:'Compagnon aimé du foyer, il chasse les souris du grenier.', prix:100, bar:1},
+  {id:'oiseaux', nom:'Oiseaux chanteurs', d:'Leur chant apaise toute la maisonnée.', prix:80, bar:1}
+];
+function renteAnimaux(p){ return (p.animaux||[]).reduce((a,id)=>a + (ANIMAUX.find(x=>x.id===id).rev||0), 0); }
+function barAnimaux(p){ return (p.animaux||[]).reduce((a,id)=>a + (ANIMAUX.find(x=>x.id===id).bar||0), 0); }
 function rente(p){ return p.actifs.reduce((a,id)=>a + ACTIFS.find(x=>x.id===id).rev, 0); }
 function jariyaBar(p){ return p.jariya.reduce((a,id)=>a + JARIYA.find(x=>x.id===id).bar, 0); }
 
@@ -957,8 +1011,17 @@ function caseBoutique(p){
       <span style="font-size:.88rem"><b class="bad">−${eur(a.prix)}</b> puis <b class="good">+${a.bar} ✦ / mois</b></span>
     </button>`;
   }).join('');
+  const zoo = ANIMAUX.map((a,i)=>{
+    const owned = (p.animaux||[]).includes(a.id);
+    return `<button class="opt" ${owned?'disabled style="opacity:.45"':''} onclick="buyAnimal(${i})">
+      <b>${a.nom}</b> ${owned?'— déjà à toi':''}<br>
+      <span style="font-size:.85rem;color:var(--ink-soft)">${a.d}</span><br>
+      <span style="font-size:.88rem"><b class="bad">−${eur(a.prix)}</b> puis <b class="good">${a.rev?'+'+eur(a.rev)+' / mois':'+'+a.bar+' ✦ / mois'}</b></span>
+    </button>`;
+  }).join('');
   modal({head:'BOUTIQUE DU VILLAGE', pic:PORTRAITS.marchand(), titre:'Le marchand te propose...',
     html:`<p style="font-weight:700;color:var(--title);font-size:.8rem;letter-spacing:.06em;text-align:center">COMMERCES — MOUCHARAKA</p>${shop}
+    <p style="font-weight:700;color:var(--title);font-size:.8rem;letter-spacing:.06em;text-align:center;margin-top:10px">LES ANIMAUX DU VILLAGE</p>${zoo}
     <p style="font-weight:700;color:var(--title);font-size:.8rem;letter-spacing:.06em;text-align:center;margin-top:10px">SADAQA JARIYA — AUMÔNE CONTINUE</p>${waqf}
     <p class="note">La sadaqa jariya te récompense tant qu'elle profite aux gens : ici, en barakah chaque mois. Les commerces, eux, rapportent de l'argent... zakatable !</p>`,
     acts:[{lbl:'Pas cette fois', ghost:true, fn:()=>{ closeModal(); nextTurn(); }}], noClose:true});
@@ -972,7 +1035,8 @@ function caseBoutique(p){
     }
     p.solde -= a.prix; p.actifs.push(a.id);
     popMoney(-a.prix); snd.coin(); burst(10);
-    addLog(`<b>${p.name}</b> investit dans ${a.nom} : +${eur(a.rev)}/mois désormais.`);
+    toast(`${p.name} a acheté « ${a.nom} » !`, p.color);
+    addLog(`<b>${p.name}</b> investit dans ${a.nom} : +${eur(a.rev)}/mois versés à chaque paye.`);
     modal({head:'MABROUK', titre:`${a.nom} : c'est à toi !`,
       html:`<p>Ton commerce te rapportera <b class="good">+${eur(a.rev)}</b> à chaque fin de mois, ajoutés à ta paye.</p>`,
       acts:[{lbl:'Continuer', fn:()=>{ closeModal(); nextTurn(); }}]});
@@ -987,19 +1051,83 @@ function caseBoutique(p){
     }
     p.solde -= a.prix; p.jariya.push(a.id); p.sadaqaTot += a.prix;
     popMoney(-a.prix); popBarakah(a.bar); snd.win(); burst(14);
+    toast(`${p.name} finance « ${a.nom} » — sadaqa jariya !`, p.color);
     addLog(`<b>${p.name}</b> finance « ${a.nom} » : +${a.bar} barakah chaque mois, in cha Allah pour toujours.`);
     modal({head:'SADAQA JARIYA', titre:`Qu'Allah l'accepte !`,
       html:`<p>« ${a.nom} » profitera au village bien après la partie : tu gagnes <b class="good">+${a.bar} barakah</b> à chaque fin de mois.</p>
       <p class="note">« Quand le fils d'Adam meurt, ses œuvres cessent, sauf trois : une sadaqa jariya, une science utile, ou un enfant pieux qui invoque pour lui. » (hadith rapporté par Muslim)</p>`,
       acts:[{lbl:'Continuer', fn:()=>{ closeModal(); nextTurn(); }}]});
   };
+  window.buyAnimal = (i)=>{
+    const a = ANIMAUX[i];
+    if((p.animaux||[]).includes(a.id)) return;
+    if(p.solde < a.prix){
+      modal({head:'OUPS', titre:'Fonds insuffisants', html:`<p>Il te faut ${eur(a.prix)} pour acheter ${a.nom.toLowerCase()}.</p>`,
+        acts:[{lbl:'Continuer',fn:()=>{closeModal();nextTurn();}}]});
+      return;
+    }
+    p.solde -= a.prix; (p.animaux = p.animaux||[]).push(a.id);
+    popMoney(-a.prix); snd.coin(); burst(10);
+    toast(`${p.name} a acheté ${a.nom} !`, p.color);
+    addLog(`<b>${p.name}</b> achète ${a.nom}${a.rev?` : +${eur(a.rev)}/mois à chaque paye`:` : +${a.bar} ✦/mois`}.`);
+    modal({head:'MABROUK', titre:`${a.nom} : à toi !`,
+      html:`<p>${a.d}</p><p>${a.rev?`Il te rapportera <b class="good">+${eur(a.rev)}</b> à chaque fin de mois.`:`Il t'apportera <b class="good">+${a.bar} barakah</b> chaque mois.`}</p>`,
+      acts:[{lbl:'Continuer', fn:()=>{ closeModal(); nextTurn(); }}]});
+  };
+}
+
+/* Demande de prêt volontaire : aux joueurs (le plus riche d'abord) ou à la banque halal */
+window.demanderPret = ()=>{
+  if(S.rolling || modalData || S.loanAsked) return;
+  const p = cur();
+  if(p.solde >= 800){ toast("Tu n'es pas dans le besoin"); return; }
+  const opts = [300,500,800].map(m=>({
+    lbl:`Demander ${eur(m)} aux joueurs`,
+    fn:()=>{ closeModal(); S.loanAsked = true; demanderAuxJoueurs(p, m); }
+  }));
+  [300,500,800].forEach(m=>opts.push({
+    lbl:`Banque Al-Qard Al-Hassan : ${eur(m)}`, ghost:true,
+    fn:()=>{ closeModal(); S.loanAsked = true; banquePrete(p, m); }
+  }));
+  opts.push({lbl:'Annuler', ghost:true, fn:closeModal});
+  modal({head:'QARD HASSAN', titre:'Demander un prêt sans intérêt',
+    html:`<p>Ton solde : <b class="bad">${eur(p.solde)}</b>. Tu peux demander de l'aide aux joueurs, ou à la <b>Banque Al-Qard Al-Hassan</b> (remboursée automatiquement à ta prochaine paye, sans un centime d'intérêt).</p>`,
+    acts:opts});
+};
+function demanderAuxJoueurs(p, m, file){
+  if(!file) file = S.players.map((q,i)=>i).filter(i=>S.players[i]!==p && !S.players[i].fini)
+    .sort((a,b)=>S.players[b].solde - S.players[a].solde);
+  const next = file.find(i => S.players[i].solde >= m);
+  if(next === undefined){ banquePrete(p, m, 'Aucun joueur ne pouvait prêter — '); return; }
+  file = file.filter(i => i !== next);
+  const preteur = S.players[next];
+  modal({head:'QARD HASSAN', pic:PORTRAITS.playerFig(preteur.color, next%2===1), titre:`${preteur.name}, veux-tu prêter ?`,
+    html:`<p><b>${p.name}</b> est dans le besoin (solde : ${eur(p.solde)}) et demande <b class="goldtx">${eur(m)}</b>. Remboursement à la fin du mois — pas un centime de plus.</p>`,
+    acts:[
+      {lbl:`Prêter ${eur(m)} (+3 ✦)`, fn:()=>{
+        preteur.solde -= m; p.solde += m; preteur.barakah += 3; preteur.qardsDonnes = (preteur.qardsDonnes||0)+1;
+        p.dettes.push({to: next, m, due: p.mois + 1});
+        popBarakah(3); snd.coin();
+        toast(`${preteur.name} prête ${eur(m)} à ${p.name} — qu'Allah le récompense`, preteur.color);
+        addLog(`<b>${preteur.name}</b> prête ${eur(m)} à <b>${p.name}</b> en qard hassan (+3 ✦), remboursement fin du mois.`);
+        closeModal(); render(); }},
+      {lbl:'Je ne peux pas cette fois', ghost:true, fn:()=>{ closeModal(); demanderAuxJoueurs(p, m, file); }}
+    ], noClose:true});
+}
+function banquePrete(p, m, prefixe){
+  p.solde += m;
+  p.dettes.push({to: -1, m, due: p.mois + 1});
+  snd.coin(); popMoney(m);
+  toast(`La banque prête ${eur(m)} à ${p.name} (qard hassan, 0 % d'intérêt)`, '#2ECC71');
+  addLog(`${prefixe||''}La <b>Banque Al-Qard Al-Hassan</b> prête ${eur(m)} à <b>${p.name}</b> — sans intérêt, prélevé à la prochaine paye.`);
+  render();
 }
 
 function caseQard(p){
   const others = S.players.filter(q => q !== p && !q.fini);
-  if(others.length && Math.random() < .55){
-    // Un vrai joueur demande de l'aide : le plus en difficulté du village
-    const needy = others.reduce((m,q)=> q.solde < m.solde ? q : m, others[0]);
+  const besoin = others.filter(q => q.solde < 800);   // vraiment dans le besoin
+  if(besoin.length && Math.random() < .7){
+    const needy = besoin.reduce((m,q)=> q.solde < m.solde ? q : m, besoin[0]);
     const m = rnd([300,500,800]);
     modal({head:'QARD HASSAN', pic:PORTRAITS.playerFig(needy.color, S.players.indexOf(needy)%2===1), titre:`${needy.name} a besoin d'aide`,
       html:`<p><b>${needy.name}</b> traverse un mois difficile et demande au village un prêt sans intérêt de <b class="goldtx">${eur(m)}</b>. Remboursement dans 2 mois — pas un centime de plus.</p>
@@ -1008,7 +1136,7 @@ function caseQard(p){
         {lbl:`Prêter ${eur(m)} (+3 ✦)`, fn:()=>{
           if(p.solde < m){ modal({head:'OUPS', titre:'Fonds insuffisants', html:"<p>Tu n'as pas assez pour aider cette fois.</p>", acts:[{lbl:'Continuer',fn:()=>{closeModal();nextTurn();}}]}); return; }
           p.solde -= m; needy.solde += m; p.barakah += 3; p.qardsDonnes=(p.qardsDonnes||0)+1;
-          needy.dettes.push({to: S.players.indexOf(p), m, due: needy.mois + 2});
+          needy.dettes.push({to: S.players.indexOf(p), m, due: needy.mois + 1});
           popMoney(-m); popBarakah(3); snd.coin();
           toast(p.name + ' aide ' + needy.name + ' !', p.color);
           addLog(`<b>${p.name}</b> prête ${eur(m)} à <b>${needy.name}</b> en qard hassan (+3 barakah).`);
@@ -1026,7 +1154,7 @@ function caseQard(p){
     acts:[
       {lbl:`Prêter ${eur(m)} (+2 ✦)`, fn:()=>{
         if(p.solde < m){ modal({head:'OUPS', titre:'Fonds insuffisants', html:"<p>Tu n'as pas assez pour prêter cette somme cette fois.</p>", acts:[{lbl:'Continuer',fn:()=>{closeModal();nextTurn();}}]}); return; }
-        p.solde-=m; p.barakah+=2; p.qardsDonnes=(p.qardsDonnes||0)+1; p.prets.push({m, due:p.mois+2}); popMoney(-m); popBarakah(2); snd.coin();
+        p.solde-=m; p.barakah+=2; p.qardsDonnes=(p.qardsDonnes||0)+1; p.prets.push({m, due:p.mois+1}); popMoney(-m); popBarakah(2); snd.coin();
         addLog(`<b>${p.name}</b> accorde un qard hassan de ${eur(m)} (+2 barakah).`);
         closeModal(); nextTurn(); }},
       {lbl:'Refuser poliment', ghost:true, fn:()=>{ closeModal(); nextTurn(); }}
@@ -1065,6 +1193,7 @@ function caseOppo(p){
 
 function nextTurn(){
   S.rolling = false;
+  S.loanAsked = false;
   if(S.players.every(p=>p.fini)){ startPurification(); return; }
   do { S.tour = (S.tour+1) % S.players.length; } while(S.players[S.tour].fini);
   render();
@@ -1077,7 +1206,7 @@ function startPurification(){
     S.settled = true;
     S.players.forEach(p=>{
       if(p.prets.length){ p.prets.forEach(pr=>{ p.solde += pr.m; }); addLog(`Les prêts en cours de <b>${p.name}</b> lui sont remboursés.`); p.prets = []; }
-      if(p.dettes.length){ p.dettes.forEach(d=>{ p.solde -= d.m; S.players[d.to].solde += d.m; }); addLog(`<b>${p.name}</b> règle ses dettes avant la zakat.`); p.dettes = []; }
+      if(p.dettes.length){ p.dettes.forEach(d=>{ p.solde -= d.m; if(d.to >= 0) S.players[d.to].solde += d.m; }); addLog(`<b>${p.name}</b> règle ses dettes (joueurs et banque) avant la zakat.`); p.dettes = []; }
     });
   }
   const sale = S.players.filter(p=>p.illicite>0 && !p.purifie);
@@ -1344,6 +1473,7 @@ function gameHTML(){
           ${p.dettes.length?`<div class="stat">Dette<b class="neg">${eur(p.dettes.reduce((a,x)=>a+x.m,0))}</b></div>`:''}
         </div>
         ${!p.started?`<p style="background:#FFF1D6;color:#A56E06;border-radius:12px;padding:8px 12px;font-size:.85rem;font-weight:600;margin-bottom:10px">Fais un 6 pour quitter le village ! Essai ${(p.tries||0)+1}/3 — au 3e, les portes s'ouvrent.</p>`:''}
+        ${(!p.fini && p.started && p.solde < 800 && !S.loanAsked && !S.rolling) ? `<button class="chip warm" style="border:none;cursor:pointer;margin-bottom:8px" onclick="demanderPret()">Besoin d'argent ? Demander un qard hassan</button>` : ''}
         <div class="rollrow">
           <button class="btn green" onclick="roll()" ${S.rolling?'disabled':''}>${I.dice} Lancer le dé</button>
           <span class="dieBox ${S.rolling?'shake':'idle'}" onclick="roll()" role="button" aria-label="Lancer le dé" title="Touche le dé !">${dieSVG(S.dieVal)}</span>

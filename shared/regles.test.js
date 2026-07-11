@@ -9,7 +9,8 @@ import {
   chargesDe, finDeMois, verifierFin, fitrDu, payerFitr,
   barakahSadaqa, donnerSadaqa, preterQardJoueur, preterQardPNJ,
   accepterHaram, accepterHalal, refuserOppo,
-  acheterActif, acheterJariya,
+  acheterActif, acheterJariya, acheterAnimal, ANIMAUX, renteAnimaux, barAnimaux,
+  rembourserDette, reporterDette, emprunterBanque, BANQUE, SEUIL_BESOIN,
   reglerComptes, purifier, evaluerMissions,
   zakatAttendue, soumettreZakat, score, classement
 } from './regles.js';
@@ -90,37 +91,75 @@ test('les commerces rapportent leur rente chaque mois, la jariya sa barakah', ()
 });
 
 /* ---------- Qard hassan ---------- */
-test('qard entre joueurs : remboursement automatique exact 2 mois plus tard, pas un centime de plus', () => {
+test('qard entre joueurs : dû à la FIN DU MOIS, remboursement au choix (payer / reporter −1 ✦)', () => {
   const preteur = joueurTest({ solde: 2000 });
   const needy = Object.assign(creerJoueur('Needy', 1, rngConst(0)), { solde: 100, mois: 3 });
   const players = [preteur, needy];
 
+  assert.equal(QARD_DELAI_MOIS, 1);             // décision client : fin du mois
   assert.ok(preterQardJoueur(preteur, needy, 500, players));
   assert.equal(preteur.solde, 1500);
   assert.equal(needy.solde, 600);
   assert.equal(preteur.barakah, 3);
-  assert.deepEqual(needy.dettes, [{ to: 0, m: 500, due: 3 + QARD_DELAI_MOIS }]);
+  assert.deepEqual(needy.dettes, [{ to: 0, m: 500, due: 4 }]);
 
-  // fin du mois 3 : pas encore dû
-  finDeMois(needy, players);
-  assert.equal(needy.dettes.length, 1);
-  // fin du mois 4 : due=5 <= 4+1 → remboursement
+  // fin du mois 3 : la dette est DUE mais pas payée automatiquement → choix du joueur
   const r = finDeMois(needy, players);
+  assert.equal(r.dettesDues.length, 1);
+  assert.equal(needy.dettes.length, 1);         // en attente du choix
+  assert.equal(preteur.solde, 1500);            // pas encore remboursé
+
+  // choix « reporter » : −1 barakah, échéance +1 mois
+  reporterDette(needy, needy.dettes[0]);
+  assert.equal(needy.barakah, -1);
+  assert.equal(needy.dettes[0].due, 5);
+
+  // choix « payer » : transfert exact, dette soldée
+  rembourserDette(needy, players, needy.dettes[0]);
+  assert.equal(preteur.solde, 2000);            // remboursé exactement, pas un centime de plus
   assert.equal(needy.dettes.length, 0);
-  assert.equal(preteur.solde, 2000);            // remboursé exactement
-  assert.deepEqual(r.remboursements, [{ type: 'dette', m: 500, a: 'Test' }]);
 });
 
-test('qard PNJ : le prêteur récupère exactement sa mise', () => {
+test('qard PNJ : le prêteur récupère exactement sa mise à la fin du mois', () => {
   const players = [joueurTest({ solde: 1000, mois: 1 })];
   const p = players[0];
   assert.ok(preterQardPNJ(p, 600));
   assert.equal(p.solde, 400);
   assert.equal(p.barakah, 2);
-  finDeMois(p, players);                        // mois 1 → pas dû (due=3)
-  assert.equal(p.prets.length, 1);
-  finDeMois(p, players);                        // mois 2 → due=3 <= 3 → remboursé
+  finDeMois(p, players);                        // due=2 <= 1+1 → remboursé à la fin du mois
   assert.equal(p.prets.length, 0);
+});
+
+test('banque halal : prêt sans intérêt, prélevé automatiquement à la paye suivante', () => {
+  const players = [joueurTest({ solde: 200, mois: 2, famille: 2 })];
+  const p = players[0];
+  emprunterBanque(p, 500);
+  assert.equal(p.solde, 700);
+  assert.deepEqual(p.dettes, [{ to: BANQUE, m: 500, due: 3 }]);
+  const r = finDeMois(p, players);              // fin du mois 2 → banque prélevée sans choix
+  assert.equal(p.dettes.length, 0);
+  assert.deepEqual(r.remboursements, [{ type: 'banque', m: 500 }]);
+  assert.equal(p.solde, 700 + r.net - 500);     // exactement 500 rendus, zéro intérêt
+  // règlement de fin de partie : la banque ne crédite personne
+  emprunterBanque(p, 300);
+  const avant = p.solde;
+  reglerComptes(players);
+  assert.equal(p.solde, avant - 300);
+});
+
+test('animaux : revenus et barakah mensuels, achat unique, fonds vérifiés', () => {
+  const players = [joueurTest({ solde: 1000, famille: 1, animaux: [] })];
+  const p = players[0];
+  assert.ok(acheterAnimal(p, 'vache'));                  // 1000 → 200
+  assert.ok(acheterAnimal(p, 'chat'));                   // 200 → 100
+  assert.equal(acheterAnimal(p, 'vache'), false);        // déjà possédée
+  assert.equal(acheterAnimal(p, 'chevalArabe'), false);  // trop cher (2000 > 100)
+  assert.equal(renteAnimaux(p), 180);
+  assert.equal(barAnimaux(p), 1);
+  const r = finDeMois(p, players);
+  assert.equal(r.revAnimaux, 180);
+  assert.equal(r.jbAnimaux, 1);
+  assert.equal(p.barakah, 1);
 });
 
 test('qard refusé si fonds insuffisants', () => {
