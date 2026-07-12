@@ -75,8 +75,9 @@ function homeScreen(err) {
     </div>
     <div class="wcard"><div class="head">CRÉER UNE SALLE</div>
       <div class="pillrow" style="margin-bottom:12px">
+        <button class="pill" id="d3" onclick="setDur(3)">Éclair · 3 mois</button>
         <button class="pill on" id="d6" onclick="setDur(6)">6 mois</button>
-        <button class="pill" id="d12" onclick="setDur(12)">12 mois</button>
+        <button class="pill" id="d12" onclick="setDur(12)">Année · 12 mois</button>
       </div>
       <button class="btn green" style="width:100%" onclick="create()">Créer et inviter</button>
     </div>
@@ -90,7 +91,7 @@ function homeScreen(err) {
     </div>
   </div>`;
 }
-window.setDur = d => { dur = d; document.getElementById('d6').classList.toggle('on', d === 6); document.getElementById('d12').classList.toggle('on', d === 12); };
+window.setDur = d => { dur = d; [3,6,12].forEach(x => document.getElementById('d'+x).classList.toggle('on', d === x)); };
 window.pickColor = i => { myColor = PCOLORS[i]; document.querySelectorAll('.swatch').forEach((s, k) => s.classList.toggle('on', k === i)); };
 const myName = () => (document.getElementById('nm')?.value || '').trim();
 window.create = () => socket.emit('create', { name: myName(), color: myColor, duree: dur }, res => { if (!res.ok) return homeScreen(res.error); me = res.you; save({ code: res.code, token: res.token }); });

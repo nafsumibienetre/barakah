@@ -39,7 +39,7 @@ test('le plateau a exactement 30 cases, toutes d\'un type connu', () => {
 test('Ramadan est toujours dans la fenêtre de jeu, sur 6 et 12 mois', () => {
   const rng = rngFixe(7);
   for (let i = 0; i < 200; i++) {
-    for (const duree of [6, 12]) {
+    for (const duree of [3, 6, 12]) {
       const start = tirerStartMonth(duree, rng);
       const ram = moisRamadan(start);
       assert.ok(ram >= 1 && ram <= duree, `Ramadan mois ${ram} hors partie de ${duree} mois (départ ${start})`);

@@ -94,11 +94,11 @@ ready(() => {
     const pawn = pawns[pi];
     let lap = false;
     const doStep = () => {
-      if (steps <= 0) { setTimeout(() => done(lap), 240); return; }
+      if (steps <= 0) { setTimeout(() => done(lap), 130); return; }
       const from = p.pos, to = (p.pos + 1) % (window.BOARD.length || 30);
       if (to === 0) lap = true;
       const a = pawnWorld(pi, from), b = pawnWorld(pi, to);
-      const t0 = performance.now(), dur = 300;
+      const t0 = performance.now(), dur = 150;
       const frame = now => {
         const t = Math.min(1, (now - t0) / dur);
         if (pawn) {
@@ -107,7 +107,7 @@ ready(() => {
           pawn.group.position.y = a.y + (b.y - a.y) * t + Math.sin(t * Math.PI) * 1.1; // arc
         }
         if (t < 1) requestAnimationFrame(frame);
-        else { p.pos = to; if (window.snd) window.snd.move(); steps--; setTimeout(doStep, 80); }
+        else { p.pos = to; if (window.snd) window.snd.move(); steps--; setTimeout(doStep, 40); }
       };
       requestAnimationFrame(frame);
     };

@@ -41,9 +41,13 @@ export function monthName(startMonth, k) {
 }
 
 /** Mois hijri de départ d'une partie.
- *  12 mois : année complète depuis Mouharram. 6 mois : fenêtre tirée pour contenir Ramadan. */
+ *  12 mois : année complète depuis Mouharram. Sinon : fenêtre tirée pour toujours
+ *  contenir Ramadan (9e mois), quelle que soit la durée (3, 6…). */
 export function tirerStartMonth(duree, rng) {
-  return duree === 12 ? 1 : 4 + Math.floor(rng() * 6);
+  if (duree >= 12) return 1;
+  // startMonth tel que Ramadan (9) tombe dans [1..duree] : startMonth ∈ [10-duree .. 9]
+  const bas = RAMADAN_HIJRI - duree + 1;           // ex. 6 mois → 4 ; 3 mois → 7
+  return ((bas - 1 + Math.floor(rng() * duree)) % 12 + 12) % 12 + 1;
 }
 
 /** Position de Ramadan dans la partie (numéro de mois de jeu, 1-indexé). */

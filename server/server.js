@@ -48,7 +48,7 @@ io.on('connection', (socket) => {
   socket.on('create', ({ name, color, duree }, cb) => {
     const code = newCode();
     const tok = token();
-    const room = { code, hostToken: tok, duree: duree === 12 ? 12 : 6, game: null,
+    const room = { code, hostToken: tok, duree: [3, 6, 12].includes(duree) ? duree : 6, game: null,
       seats: [{ token: tok, name: (name || 'Joueur 1').slice(0, 14), color: color || PCOLORS[0], connected: true, socketId: socket.id }] };
     rooms.set(code, room);
     socket.join(code); joined = { code, token: tok };

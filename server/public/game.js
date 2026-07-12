@@ -728,7 +728,7 @@ const eur = n => n.toLocaleString('fr-FR') + ' €';
 function newGame(names, duree){
   // Sur 12 mois : année complète depuis Mouharram, Ramadan = 9e mois.
   // Sur 6 mois : la fenêtre est tirée pour toujours contenir Ramadan.
-  const startMonth = duree === 12 ? 1 : 4 + Math.floor(Math.random()*6);
+  const startMonth = duree >= 12 ? 1 : ((9 - duree + 1) - 1 + Math.floor(Math.random()*duree) + 12) % 12 + 1;
   const ram = ((9 - startMonth + 12) % 12) + 1;
   S = {
     duree, ramadan:ram, startMonth, t0:Date.now(), tour:0, dieVal:0, rolling:false,
@@ -768,7 +768,7 @@ function roll(){
   const iv = setInterval(()=>{
     S.dieVal = 1 + Math.floor(Math.random()*6);
     snd.tick(); render();
-    if(++ticks > 6){
+    if(++ticks > 3){
       clearInterval(iv);
       S.dieVal = val;
       render();
@@ -790,7 +790,7 @@ function roll(){
             beep(240, .22, 'sine', .09);
             toast('Il faut un 6 pour démarrer... (essai ' + p.tries + '/3)', '#D6D9F0');
             addLog(`<b>${p.name}</b> fait ${val} — il faut un 6 pour démarrer (essai ${p.tries}/3).`);
-            setTimeout(()=>{ nextTurn(); }, 900);
+            setTimeout(()=>{ nextTurn(); }, 500);
             return;
           }
         }
@@ -802,7 +802,7 @@ function roll(){
         lap ? endOfMonth(p, val) : landOn(p);
       }), 220);
     }
-  }, 75);
+  }, 55);
 }
 
 /* Le pion saute de case en case avec un arc */
@@ -810,12 +810,12 @@ function animateSteps(p, steps, done){
   const pi = S.players.indexOf(p);
   let lap = false;
   const doStep = ()=>{
-    if(steps <= 0){ setTimeout(()=>done(lap), 240); return; }
+    if(steps <= 0){ setTimeout(()=>done(lap), 130); return; }
     const from = p.pos, to = (p.pos + 1) % 30;
     if(to === 0) lap = true;
     const a = pawnXY(from, pi), b = pawnXY(to, pi);
     const el = document.getElementById('pawn-' + pi);
-    const t0 = performance.now(), dur = 260;
+    const t0 = performance.now(), dur = 150;
     const frame = now => {
       const t = Math.min(1, (now - t0) / dur);
       const x = a.x + (b.x - a.x) * t;
@@ -823,7 +823,7 @@ function animateSteps(p, steps, done){
       const sc = 1.15 + Math.sin(t * Math.PI) * .12;
       if(el) el.setAttribute('transform', `translate(${x},${y}) scale(${sc})`);
       if(t < 1) requestAnimationFrame(frame);
-      else { p.pos = to; snd.move(); steps--; setTimeout(doStep, 70); }
+      else { p.pos = to; snd.move(); steps--; setTimeout(doStep, 40); }
     };
     requestAnimationFrame(frame);
   };
@@ -1420,10 +1420,11 @@ function setupHTML(){
     </div>
     <div class="wcard"><div class="head">DURÉE DE LA PARTIE</div>
       <div class="pillrow">
+        <button class="pill ${window._dur===3?'on':''}" onclick="setDur(3)">Éclair · 3 mois</button>
         <button class="pill ${window._dur===6?'on':''}" onclick="setDur(6)">Rapide · 6 mois</button>
-        <button class="pill ${window._dur===12?'on':''}" onclick="setDur(12)">Année complète · 12 mois</button>
+        <button class="pill ${window._dur===12?'on':''}" onclick="setDur(12)">Année · 12 mois</button>
       </div>
-      <p style="color:var(--ink-soft);font-size:.85rem;margin-top:12px;text-align:center;font-weight:500">${window._dur===6?'Le hawl est considéré comme déjà entamé de 6 mois.':'La partie couvre un hawl complet : à la fin, chacun calcule sa zakat.'}</p>
+      <p style="color:var(--ink-soft);font-size:.85rem;margin-top:12px;text-align:center;font-weight:500">${window._dur===12?'La partie couvre un hawl complet.':'Le hawl est considéré comme déjà entamé — partie plus courte.'}</p>
     </div>
     <button class="btn green" style="width:100%;font-size:1.15rem" onclick="launch()">Bismillah, on commence</button>
   </div><div id="modalslot"></div>`;
